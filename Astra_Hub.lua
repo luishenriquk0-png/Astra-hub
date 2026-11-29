@@ -362,45 +362,28 @@ local pages = {
     end,
 
     ["Dungeon"] = function()
-        local d = section("Dungeon / Raid")
+        -- Dungeon: separa entrada, combate e equipamento.
+        -- Ações de combate automatizado do script de terceiros não são executadas aqui.
+        local raid = section("Dungeon / Entrada")
+        infoRow(raid, "Auto Raids", "Não integrado")
+        infoRow(raid, "Motivo", "Sem API autorizada da experiência")
+        infoRow(raid, "Ação disponível", "Use a entrada oficial do jogo")
+
+        local attacks = section("Ataques / Habilidades")
+        infoRow(attacks, "Auto Skill Z", "Não integrado")
+        infoRow(attacks, "Auto Skill X", "Não integrado")
+        infoRow(attacks, "Auto Skill C", "Não integrado")
+        infoRow(attacks, "Auto Skill V", "Não integrado")
+        infoRow(attacks, "Nota", "Sem disparo automático de ataques")
+
+        local gear = section("Armamento / Seleção de armas")
+        local weapons = {}
+        local selectors = {}
+        local selectedIndex = 1
+        local weaponStatus
         local function setting(name, value)
             gui:SetAttribute("Dungeon_" .. name, value)
         end
-        local function dungeonToggle(parent, label, key)
-            local row = make("Frame", {Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1}, parent)
-            make("TextLabel", {
-                Size = UDim2.new(1, -62, 1, 0), BackgroundTransparency = 1,
-                Text = label, TextColor3 = C.text, TextSize = 13,
-                Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
-            }, row)
-            local state = false
-            local btn = make("TextButton", {
-                Position = UDim2.new(1, -46, 0, 4), Size = UDim2.fromOffset(44, 22),
-                BackgroundColor3 = C.off, Text = "", AutoButtonColor = false,
-            }, row)
-            make("UICorner", {CornerRadius = UDim.new(1, 0)}, btn)
-            local knob = make("Frame", {
-                Position = UDim2.fromOffset(3, 3), Size = UDim2.fromOffset(16, 16),
-                BackgroundColor3 = C.knob, BorderSizePixel = 0,
-            }, btn)
-            make("UICorner", {CornerRadius = UDim.new(1, 0)}, knob)
-            setting(key, state)
-            btn.MouseButton1Click:Connect(function()
-                state = not state
-                setting(key, state)
-                btn.BackgroundColor3 = state and C.on or C.off
-                knob:TweenPosition(state and UDim2.new(1, -19, 0, 3) or UDim2.fromOffset(3, 3), "Out", "Quad", 0.12, true)
-            end)
-        end
-        dungeonToggle(d, "Auto Raids", "AutoRaids")
-        dungeonToggle(d, "Auto SkillZ", "AutoSkillZ")
-        dungeonToggle(d, "Auto SkillX", "AutoSkillX")
-        dungeonToggle(d, "Auto SkillC", "AutoSkillC")
-        dungeonToggle(d, "Auto SkillV", "AutoSkillV")
-
-        local weapons = {}
-        local selectors = {}
-        local weaponStatus
         local function refreshWeapons()
             table.clear(weapons)
             local backpack = player:FindFirstChildOfClass("Backpack")
@@ -421,12 +404,13 @@ local pages = {
             end
             table.sort(weapons)
             for _, selector in ipairs(selectors) do
-                selector.index = 1
+                selector.index = math.clamp(selector.index, 1, math.max(#weapons, 1))
                 selector.options = weapons
-                selector.button.Text = (weapons[1] or "Nenhuma arma") .. "  ▾"
-                setting(selector.key, weapons[1] or "")
+                local chosen = weapons[selector.index] or "Nenhuma arma"
+                selector.button.Text = chosen .. "  ▾"
+                setting(selector.key, weapons[selector.index] or "")
             end
-            weaponStatus.Text = #weapons .. " arma(s) encontrada(s) no inventário."
+            weaponStatus.Text = #weapons .. " ferramenta(s) encontrada(s) no inventário."
         end
         local function weaponRow(parent, label, key)
             local row = make("Frame", {Size = UDim2.new(1, 0, 0, 32), BackgroundTransparency = 1}, parent)
@@ -451,33 +435,109 @@ local pages = {
                 local selected = selector.options[selector.index]
                 btn.Text = selected .. "  ▾"
                 setting(key, selected)
+                selectedIndex = #selectors
             end)
             return selector
         end
-        weaponRow(d, "Select Weapon 1", "Weapon1")
-        weaponRow(d, "Select Weapon 2", "Weapon2")
-        weaponRow(d, "Select Weapon 3", "Weapon3")
+
+        weaponRow(gear, "Select Weapon 1", "Weapon1")
+        weaponRow(gear, "Select Weapon 2", "Weapon2")
+        weaponRow(gear, "Select Weapon 3", "Weapon3")
 
         weaponStatus = make("TextLabel", {
             Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1,
-            Text = "Lista ainda não atualizada.", TextColor3 = C.muted,
+            Text = "Lendo inventário...", TextColor3 = C.muted,
             TextSize = 11, Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
-        }, d)
-        -- O botão dedicado abaixo atualiza apenas a lista local de ferramentas.
+        }, gear)
+
         local refresh = make("TextButton", {
-            Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = C.on,
+            Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = C.panel2,
             BackgroundTransparency = 0.1, Text = "Atualizar armas do inventário",
-            TextColor3 = Color3.fromRGB(250, 250, 252), TextSize = 13,
+            TextColor3 = C.text, TextSize = 13,
             Font = Enum.Font.GothamMedium, AutoButtonColor = true,
-        }, d)
+        }, gear)
         make("UICorner", {CornerRadius = UDim.new(0, 8)}, refresh)
         refresh.MouseButton1Click:Connect(refreshWeapons)
 
-        local use = section("Equipamento")
-        dungeonToggle(use, "Weapon Use (preferência)", "WeaponUse")
-        infoRow(use, "Integração", "Configuração local")
-        infoRow(use, "Execução automática", "Desativada")
+        local equip = make("TextButton", {
+            Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = C.on,
+            BackgroundTransparency = 0.1, Text = "Equipar arma selecionada",
+            TextColor3 = Color3.fromRGB(250, 250, 252), TextSize = 13,
+            Font = Enum.Font.GothamMedium, AutoButtonColor = true,
+        }, gear)
+        make("UICorner", {CornerRadius = UDim.new(0, 8)}, equip)
+        equip.MouseButton1Click:Connect(function()
+            local selector = selectors[selectedIndex]
+            local weaponName = selector and selector.options[selector.index]
+            if not weaponName then
+                weaponStatus.Text = "Selecione uma arma disponível primeiro."
+                return
+            end
+            local character = player.Character
+            local backpack = player:FindFirstChildOfClass("Backpack")
+            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+            local tool = (character and character:FindFirstChild(weaponName)) or (backpack and backpack:FindFirstChild(weaponName))
+            if not humanoid or not tool or not tool:IsA("Tool") then
+                weaponStatus.Text = "Arma ou personagem indisponível. Atualize a lista."
+                return
+            end
+            humanoid:EquipTool(tool)
+            weaponStatus.Text = "Equipando: " .. weaponName
+        end)
+
+        local use = section("Preferências de equipamento")
+        local autoEquip = false
+        local autoRow = make("Frame", {Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1}, use)
+        make("TextLabel", {
+            Size = UDim2.new(1, -62, 1, 0), BackgroundTransparency = 1,
+            Text = "Weapon Use (equipar ao selecionar)", TextColor3 = C.text,
+            TextSize = 13, Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
+        }, autoRow)
+        local autoBtn = make("TextButton", {
+            Position = UDim2.new(1, -46, 0, 4), Size = UDim2.fromOffset(44, 22),
+            BackgroundColor3 = C.off, Text = "", AutoButtonColor = false,
+        }, autoRow)
+        make("UICorner", {CornerRadius = UDim.new(1, 0)}, autoBtn)
+        local autoKnob = make("Frame", {
+            Position = UDim2.fromOffset(3, 3), Size = UDim2.fromOffset(16, 16),
+            BackgroundColor3 = C.knob, BorderSizePixel = 0,
+        }, autoBtn)
+        make("UICorner", {CornerRadius = UDim.new(1, 0)}, autoKnob)
+        autoBtn.MouseButton1Click:Connect(function()
+            autoEquip = not autoEquip
+            autoBtn.BackgroundColor3 = autoEquip and C.on or C.off
+            autoKnob:TweenPosition(autoEquip and UDim2.new(1, -19, 0, 3) or UDim2.fromOffset(3, 3), "Out", "Quad", 0.12, true)
+            setting("WeaponUse", autoEquip)
+        end)
+
+        -- Quando a preferência está ligada, a troca da seleção equipa a ferramenta escolhida.
+        for _, selector in ipairs(selectors) do
+            selector.button.MouseButton1Click:Connect(function()
+                if not autoEquip then return end
+                task.defer(function()
+                    local name = selector.options[selector.index]
+                    local character = player.Character
+                    local backpack = player:FindFirstChildOfClass("Backpack")
+                    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+                    local tool = name and ((character and character:FindFirstChild(name)) or (backpack and backpack:FindFirstChild(name)))
+                    if humanoid and tool and tool:IsA("Tool") then
+                        humanoid:EquipTool(tool)
+                        weaponStatus.Text = "Equipando: " .. name
+                    end
+                end)
+            end)
+        end
+
         refreshWeapons()
+        local backpack = player:FindFirstChildOfClass("Backpack")
+        if backpack then
+            backpack.ChildAdded:Connect(function(child)
+                if child:IsA("Tool") then refreshWeapons() end
+            end)
+            backpack.ChildRemoved:Connect(function(child)
+                if child:IsA("Tool") then refreshWeapons() end
+            end)
+        end
     end,
 
     ["Raid"] = function()
