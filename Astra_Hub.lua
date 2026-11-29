@@ -400,6 +400,7 @@ local pages = {
 
         local weapons = {}
         local selectors = {}
+        local weaponStatus
         local function refreshWeapons()
             table.clear(weapons)
             local backpack = player:FindFirstChildOfClass("Backpack")
@@ -457,7 +458,7 @@ local pages = {
         weaponRow(d, "Select Weapon 2", "Weapon2")
         weaponRow(d, "Select Weapon 3", "Weapon3")
 
-        local weaponStatus = make("TextLabel", {
+        weaponStatus = make("TextLabel", {
             Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1,
             Text = "Lista ainda não atualizada.", TextColor3 = C.muted,
             TextSize = 11, Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
