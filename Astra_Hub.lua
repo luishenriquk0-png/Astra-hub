@@ -381,8 +381,32 @@ local pages = {
         local selectors = {}
         local selectedIndex = 1
         local weaponStatus
+        local backpackConnections = {}
         local function setting(name, value)
             gui:SetAttribute("Dungeon_" .. name, value)
+        end
+        local function equipSelected(index)
+            local selector = selectors[index or selectedIndex]
+            local weaponName = selector and selector.options[selector.index]
+            if not weaponName then
+                if weaponStatus then weaponStatus.Text = "Nenhuma arma selecionada. Atualize o inventário." end
+                return false
+            end
+            local character = player.Character
+            local backpack = player:FindFirstChildOfClass("Backpack")
+            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+            local tool = (character and character:FindFirstChild(weaponName)) or (backpack and backpack:FindFirstChild(weaponName))
+            if not humanoid or not tool or not tool:IsA("Tool") then
+                if weaponStatus then weaponStatus.Text = "Não foi possível equipar " .. weaponName .. ". Atualize o inventário." end
+                return false
+            end
+            local ok, err = pcall(function() humanoid:EquipTool(tool) end)
+            if not ok then
+                if weaponStatus then weaponStatus.Text = "Falha ao equipar: " .. tostring(err) end
+                return false
+            end
+            if weaponStatus then weaponStatus.Text = "Arma equipada: " .. weaponName end
+            return true
         end
         local function refreshWeapons()
             table.clear(weapons)
@@ -410,7 +434,9 @@ local pages = {
                 selector.button.Text = chosen .. "  ▾"
                 setting(selector.key, weapons[selector.index] or "")
             end
-            weaponStatus.Text = #weapons .. " ferramenta(s) encontrada(s) no inventário."
+            if weaponStatus then
+                weaponStatus.Text = #weapons .. " ferramenta(s) encontrada(s) no inventário."
+            end
         end
         local function weaponRow(parent, label, key)
             local row = make("Frame", {Size = UDim2.new(1, 0, 0, 32), BackgroundTransparency = 1}, parent)
@@ -432,10 +458,13 @@ local pages = {
             btn.MouseButton1Click:Connect(function()
                 if #selector.options == 0 then return end
                 selector.index = selector.index % #selector.options + 1
+                selectedIndex = #selectors
                 local selected = selector.options[selector.index]
                 btn.Text = selected .. "  ▾"
                 setting(key, selected)
-                selectedIndex = #selectors
+                if gui:GetAttribute("Dungeon_WeaponUse") == true then
+                    equipSelected(selectedIndex)
+                end
             end)
             return selector
         end
@@ -466,24 +495,7 @@ local pages = {
             Font = Enum.Font.GothamMedium, AutoButtonColor = true,
         }, gear)
         make("UICorner", {CornerRadius = UDim.new(0, 8)}, equip)
-        equip.MouseButton1Click:Connect(function()
-            local selector = selectors[selectedIndex]
-            local weaponName = selector and selector.options[selector.index]
-            if not weaponName then
-                weaponStatus.Text = "Selecione uma arma disponível primeiro."
-                return
-            end
-            local character = player.Character
-            local backpack = player:FindFirstChildOfClass("Backpack")
-            local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-            local tool = (character and character:FindFirstChild(weaponName)) or (backpack and backpack:FindFirstChild(weaponName))
-            if not humanoid or not tool or not tool:IsA("Tool") then
-                weaponStatus.Text = "Arma ou personagem indisponível. Atualize a lista."
-                return
-            end
-            humanoid:EquipTool(tool)
-            weaponStatus.Text = "Equipando: " .. weaponName
-        end)
+        equip.MouseButton1Click:Connect(function() equipSelected(selectedIndex) end)
 
         local use = section("Preferências de equipamento")
         local autoEquip = false
@@ -505,39 +517,42 @@ local pages = {
         make("UICorner", {CornerRadius = UDim.new(1, 0)}, autoKnob)
         autoBtn.MouseButton1Click:Connect(function()
             autoEquip = not autoEquip
+            setting("WeaponUse", autoEquip)
             autoBtn.BackgroundColor3 = autoEquip and C.on or C.off
             autoKnob:TweenPosition(autoEquip and UDim2.new(1, -19, 0, 3) or UDim2.fromOffset(3, 3), "Out", "Quad", 0.12, true)
-            setting("WeaponUse", autoEquip)
+            if autoEquip then equipSelected(selectedIndex) end
         end)
 
-        -- Quando a preferência está ligada, a troca da seleção equipa a ferramenta escolhida.
-        for _, selector in ipairs(selectors) do
-            selector.button.MouseButton1Click:Connect(function()
-                if not autoEquip then return end
-                task.defer(function()
-                    local name = selector.options[selector.index]
-                    local character = player.Character
-                    local backpack = player:FindFirstChildOfClass("Backpack")
-                    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-                    local tool = name and ((character and character:FindFirstChild(name)) or (backpack and backpack:FindFirstChild(name)))
-                    if humanoid and tool and tool:IsA("Tool") then
-                        humanoid:EquipTool(tool)
-                        weaponStatus.Text = "Equipando: " .. name
-                    end
-                end)
-            end)
+        local function watchBackpack(backpack)
+            for _, connection in ipairs(backpackConnections) do connection:Disconnect() end
+            table.clear(backpackConnections)
+            if backpack then
+                table.insert(backpackConnections, backpack.ChildAdded:Connect(function(child)
+                    if child:IsA("Tool") then refreshWeapons() end
+                end))
+                table.insert(backpackConnections, backpack.ChildRemoved:Connect(function(child)
+                    if child:IsA("Tool") then refreshWeapons() end
+                end))
+            end
         end
-
+        watchBackpack(player:FindFirstChildOfClass("Backpack"))
+        player.ChildAdded:Connect(function(child)
+            if child:IsA("Backpack") then
+                watchBackpack(child)
+                refreshWeapons()
+            end
+        end)
+        player.CharacterAdded:Connect(function(character)
+            character.ChildAdded:Connect(function(child)
+                if child:IsA("Tool") then refreshWeapons() end
+            end)
+            character.ChildRemoved:Connect(function(child)
+                if child:IsA("Tool") then refreshWeapons() end
+            end)
+            task.wait(0.5)
+            refreshWeapons()
+        end)
         refreshWeapons()
-        local backpack = player:FindFirstChildOfClass("Backpack")
-        if backpack then
-            backpack.ChildAdded:Connect(function(child)
-                if child:IsA("Tool") then refreshWeapons() end
-            end)
-            backpack.ChildRemoved:Connect(function(child)
-                if child:IsA("Tool") then refreshWeapons() end
-            end)
-        end
     end,
 
     ["Raid"] = function()
