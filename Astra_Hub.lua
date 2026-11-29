@@ -361,6 +361,124 @@ local pages = {
         toggleRow(d, "Usar V2 ao encher a barra", false)
     end,
 
+    ["Dungeon"] = function()
+        local d = section("Dungeon / Raid")
+        local function setting(name, value)
+            gui:SetAttribute("Dungeon_" .. name, value)
+        end
+        local function dungeonToggle(parent, label, key)
+            local row = make("Frame", {Size = UDim2.new(1, 0, 0, 30), BackgroundTransparency = 1}, parent)
+            make("TextLabel", {
+                Size = UDim2.new(1, -62, 1, 0), BackgroundTransparency = 1,
+                Text = label, TextColor3 = C.text, TextSize = 13,
+                Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
+            }, row)
+            local state = false
+            local btn = make("TextButton", {
+                Position = UDim2.new(1, -46, 0, 4), Size = UDim2.fromOffset(44, 22),
+                BackgroundColor3 = C.off, Text = "", AutoButtonColor = false,
+            }, row)
+            make("UICorner", {CornerRadius = UDim.new(1, 0)}, btn)
+            local knob = make("Frame", {
+                Position = UDim2.fromOffset(3, 3), Size = UDim2.fromOffset(16, 16),
+                BackgroundColor3 = C.knob, BorderSizePixel = 0,
+            }, btn)
+            make("UICorner", {CornerRadius = UDim.new(1, 0)}, knob)
+            setting(key, state)
+            btn.MouseButton1Click:Connect(function()
+                state = not state
+                setting(key, state)
+                btn.BackgroundColor3 = state and C.on or C.off
+                knob:TweenPosition(state and UDim2.new(1, -19, 0, 3) or UDim2.fromOffset(3, 3), "Out", "Quad", 0.12, true)
+            end)
+        end
+        dungeonToggle(d, "Auto Raids", "AutoRaids")
+        dungeonToggle(d, "Auto SkillZ", "AutoSkillZ")
+        dungeonToggle(d, "Auto SkillX", "AutoSkillX")
+        dungeonToggle(d, "Auto SkillC", "AutoSkillC")
+        dungeonToggle(d, "Auto SkillV", "AutoSkillV")
+
+        local weapons = {}
+        local selectors = {}
+        local function refreshWeapons()
+            table.clear(weapons)
+            local backpack = player:FindFirstChildOfClass("Backpack")
+            if backpack then
+                for _, tool in ipairs(backpack:GetChildren()) do
+                    if tool:IsA("Tool") and not table.find(weapons, tool.Name) then
+                        table.insert(weapons, tool.Name)
+                    end
+                end
+            end
+            local character = player.Character
+            if character then
+                for _, tool in ipairs(character:GetChildren()) do
+                    if tool:IsA("Tool") and not table.find(weapons, tool.Name) then
+                        table.insert(weapons, tool.Name)
+                    end
+                end
+            end
+            table.sort(weapons)
+            for _, selector in ipairs(selectors) do
+                selector.index = 1
+                selector.options = weapons
+                selector.button.Text = (weapons[1] or "Nenhuma arma") .. "  ▾"
+                setting(selector.key, weapons[1] or "")
+            end
+            weaponStatus.Text = #weapons .. " arma(s) encontrada(s) no inventário."
+        end
+        local function weaponRow(parent, label, key)
+            local row = make("Frame", {Size = UDim2.new(1, 0, 0, 32), BackgroundTransparency = 1}, parent)
+            make("TextLabel", {
+                Size = UDim2.new(0.5, 0, 1, 0), BackgroundTransparency = 1,
+                Text = label, TextColor3 = C.text, TextSize = 13,
+                Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
+            }, row)
+            local btn = make("TextButton", {
+                AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -2, 0, 2),
+                Size = UDim2.new(0.46, 0, 0, 28),
+                BackgroundColor3 = C.panel2, BackgroundTransparency = 0.25,
+                Text = "Atualize a lista", TextColor3 = C.text, TextSize = 12,
+                Font = Enum.Font.GothamMedium, AutoButtonColor = true,
+            }, row)
+            make("UICorner", {CornerRadius = UDim.new(0, 8)}, btn)
+            local selector = {button = btn, key = key, options = weapons, index = 1}
+            table.insert(selectors, selector)
+            btn.MouseButton1Click:Connect(function()
+                if #selector.options == 0 then return end
+                selector.index = selector.index % #selector.options + 1
+                local selected = selector.options[selector.index]
+                btn.Text = selected .. "  ▾"
+                setting(key, selected)
+            end)
+            return selector
+        end
+        weaponRow(d, "Select Weapon 1", "Weapon1")
+        weaponRow(d, "Select Weapon 2", "Weapon2")
+        weaponRow(d, "Select Weapon 3", "Weapon3")
+
+        local weaponStatus = make("TextLabel", {
+            Size = UDim2.new(1, 0, 0, 22), BackgroundTransparency = 1,
+            Text = "Lista ainda não atualizada.", TextColor3 = C.muted,
+            TextSize = 11, Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
+        }, d)
+        -- O botão dedicado abaixo atualiza apenas a lista local de ferramentas.
+        local refresh = make("TextButton", {
+            Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = C.on,
+            BackgroundTransparency = 0.1, Text = "Atualizar armas do inventário",
+            TextColor3 = Color3.fromRGB(250, 250, 252), TextSize = 13,
+            Font = Enum.Font.GothamMedium, AutoButtonColor = true,
+        }, d)
+        make("UICorner", {CornerRadius = UDim.new(0, 8)}, refresh)
+        refresh.MouseButton1Click:Connect(refreshWeapons)
+
+        local use = section("Equipamento")
+        dungeonToggle(use, "Weapon Use (preferência)", "WeaponUse")
+        infoRow(use, "Integração", "Configuração local")
+        infoRow(use, "Execução automática", "Desativada")
+        refreshWeapons()
+    end,
+
     ["Raid"] = function()
         local r = section("Raid / Boss de evento")
         selectRow(r, "Raid", {"Serpent (Redemoinho)", "Pteranodon", "Golden Arena"}, 1)
@@ -415,7 +533,7 @@ local pages = {
     end,
 }
 
-local order = {"Principal", "Combate", "Raid", "Frutas", "Teleporte", "Visual", "Configurações"}
+local order = {"Principal", "Combate", "Dungeon", "Raid", "Frutas", "Teleporte", "Visual", "Configurações"}
 
 local function showPage(name)
     clearPage()
