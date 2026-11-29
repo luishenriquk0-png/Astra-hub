@@ -40,6 +40,22 @@ local gui = make("ScreenGui", {
     ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 }, playerGui)
 
+-- Estado local da interface. Estes eventos não executam ações no jogo.
+local settingsFolder = make("Folder", {Name = "UISettings"}, gui)
+local settingChanged = make("BindableEvent", {Name = "SettingChanged"}, gui)
+local actionRequested = make("BindableEvent", {Name = "ActionRequested"}, gui)
+
+local function publishSetting(label, value, valueClass)
+    local item = settingsFolder:FindFirstChild(label)
+    if not item then
+        item = Instance.new(valueClass)
+        item.Name = label
+        item.Parent = settingsFolder
+    end
+    item.Value = value
+    settingChanged:Fire(label, value)
+end
+
 -- Botao flutuante (aparece ao fechar)
 local openButton = make("TextButton", {
     Size = UDim2.fromOffset(52, 52),
@@ -206,6 +222,7 @@ local function toggleRow(parent, label, initial)
         Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
     }, row)
     local state = initial == true
+    publishSetting(label, state, "BoolValue")
     local btn = make("TextButton", {
         Position = UDim2.new(1, -46, 0, 4), Size = UDim2.fromOffset(44, 22),
         BackgroundColor3 = state and C.on or C.off, Text = "", AutoButtonColor = false,
@@ -218,6 +235,7 @@ local function toggleRow(parent, label, initial)
     make("UICorner", {CornerRadius = UDim.new(1, 0)}, knob)
     btn.MouseButton1Click:Connect(function()
         state = not state
+        publishSetting(label, state, "BoolValue")
         btn.BackgroundColor3 = state and C.on or C.off
         knob:TweenPosition(state and UDim2.new(1, -19, 0, 3) or UDim2.fromOffset(3, 3), "Out", "Quad", 0.12, true)
     end)
@@ -242,6 +260,7 @@ local function sliderRow(parent, label, minVal, maxVal, defaultVal, suffix)
     }, row)
     make("UICorner", {CornerRadius = UDim.new(1, 0)}, bar)
     local ratio = math.clamp((defaultVal - minVal) / (maxVal - minVal), 0, 1)
+    publishSetting(label, defaultVal, "NumberValue")
     local fill = make("Frame", {Size = UDim2.new(ratio, 0, 1, 0), BackgroundColor3 = C.on, BorderSizePixel = 0}, bar)
     make("UICorner", {CornerRadius = UDim.new(1, 0)}, fill)
     local knob = make("Frame", {
@@ -256,7 +275,9 @@ local function sliderRow(parent, label, minVal, maxVal, defaultVal, suffix)
         local r = math.clamp((x - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
         fill.Size = UDim2.new(r, 0, 1, 0)
         knob.Position = UDim2.new(r, 0, 0.5, 0)
-        value.Text = math.floor(minVal + (maxVal - minVal) * r + 0.5) .. suffix
+        local currentValue = math.floor(minVal + (maxVal - minVal) * r + 0.5)
+        value.Text = currentValue .. suffix
+        publishSetting(label, currentValue, "NumberValue")
     end
     local function isPointer(i)
         return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch
@@ -278,6 +299,7 @@ end
 -- Seletor: toca para alternar entre opcoes
 local function selectRow(parent, label, options, startIndex)
     local idx = startIndex or 1
+    publishSetting(label, options[idx], "StringValue")
     local row = make("Frame", {Size = UDim2.new(1, 0, 0, 32), BackgroundTransparency = 1}, parent)
     make("TextLabel", {
         Size = UDim2.new(0.5, 0, 1, 0), BackgroundTransparency = 1,
@@ -294,6 +316,7 @@ local function selectRow(parent, label, options, startIndex)
     make("UICorner", {CornerRadius = UDim.new(0, 8)}, btn)
     btn.MouseButton1Click:Connect(function()
         idx = idx % #options + 1
+        publishSetting(label, options[idx], "StringValue")
         btn.Text = options[idx] .. "  ▾"
     end)
 end
@@ -311,7 +334,8 @@ local function actionRow(parent, text, doneText)
     btn.MouseButton1Click:Connect(function()
         if busy then return end
         busy = true
-        btn.Text = doneText or "Pronto ✓"
+        actionRequested:Fire(text)
+        btn.Text = doneText or "Solicitação registrada"
         task.delay(1.1, function()
             btn.Text = text
             busy = false
@@ -332,6 +356,11 @@ local function infoRow(parent, label, value)
         TextSize = 12, Font = Enum.Font.GothamMedium, TextXAlignment = Enum.TextXAlignment.Right,
     }, row)
 end
+
+-- A interface disponibiliza apenas estado local e eventos para integrações autorizadas.
+-- Consumidores podem observar SettingChanged e ActionRequested sem acoplar a UI ao jogo.
+gui:SetAttribute("AstraHubInterfaceVersion", "2.0.0")
+gui:SetAttribute("AstraHubMode", "UI-only")
 
 -- ===== Paginas =====
 local pages = {
